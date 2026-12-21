@@ -6,10 +6,17 @@ QDRANT_URL = "http://localhost:6333"
 COLLECTION_NAME = "psychology_of_learning"
 
 
-def save_chunks(chunks, vectors):
+def connect_to_qdrant():
+    return QdrantClient(url=QDRANT_URL)
+
+def collection_has_chunks(client):
+    if not client.collection_exists(COLLECTION_NAME):
+        return False
+
+    return client.count(COLLECTION_NAME, exact=True).count > 0
 
 
-    client = QdrantClient(url=QDRANT_URL)
+def save_chunks(client, chunks, vectors):
 
     
     if client.collection_exists(COLLECTION_NAME):
@@ -52,9 +59,6 @@ def save_chunks(chunks, vectors):
     )
 
     print("Data has saved in Qdrant !")
-
-    return client
-
 
 def search_chunks(client, question_vector, limit=3):
 
