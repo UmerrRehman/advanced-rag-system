@@ -1,9 +1,9 @@
 
 import pymupdf
 
-def load_pdf_text():
+def load_pdf_text(active_pdf):
 
-    pdf = pymupdf.open("data/psychology_of_learning.pdf")
+    pdf = pymupdf.open(active_pdf)
 
     pages = []
 
