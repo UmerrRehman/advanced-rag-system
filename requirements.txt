@@ -1,3 +1,4 @@
 PyMuPDF
 ollama
 qdrant-client
+fastembed

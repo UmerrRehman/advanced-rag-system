@@ -32,7 +32,7 @@ for question, correct_page in golden:
         ACTIVE_COLLECTION,
         limit=5,
     )
-    pages = [int(r.split(":", 1)[0].split()[1]) for r in results]
+    pages = [int(result["page"]) for result in results]
 
     if correct_page in pages:
         hits += 1
