@@ -5,6 +5,7 @@ from chunking import split_into_chunks
 
 from embeddings import (
     create_embeddings,
+    create_query_embedding,
     create_sparse_embeddings,
     create_sparse_query_embedding
 )
@@ -21,9 +22,28 @@ from vectordb import (
 
 ANSWER_MODEL = "hf.co/bartowski/Qwen2.5-3B-Instruct-GGUF:Q4_K_M"
 
-ACTIVE_COLLECTION = "ai_learning_hybrid"
+ACTIVE_COLLECTION = "ai_learning_hybrid_v2"
 
 ACTIVE_PDF = "data/ai_learning.pdf"
+
+
+# Retrieved chunks ko LLM ke liye context mein convert karta hai
+def build_context(chunks):
+
+    context = ""
+
+    for chunk in chunks:
+
+        context += f"""
+Source Page: {chunk['page']}
+
+Content:
+{chunk['text']}
+
+-------------------------
+"""
+
+    return context
 
 
 def main():
@@ -32,6 +52,7 @@ def main():
 
     try:
 
+        # Check karna ke Qdrant collection mein chunks mojood hain ya nahi
         if collection_has_chunks(client, ACTIVE_COLLECTION):
 
             print(
@@ -68,6 +89,7 @@ def main():
                 ACTIVE_COLLECTION
             )
 
+        # User se continuously questions lena
         while True:
 
             question = input(
@@ -79,20 +101,26 @@ def main():
                 print("Program closed!")
                 break
 
-            dense_question_vector = create_embeddings(
-                [question]
-            )[0]
+            if not question.strip():
+                continue
 
+            # User question ki dense embedding
+            dense_question_vector = create_query_embedding(
+                question
+            )
+
+            # User question ki sparse embedding
             sparse_question_vector = create_sparse_query_embedding(
                 question
             )
 
+            # Qdrant se relevant chunks retrieve karna
             results = search_chunks(
                 client,
                 dense_question_vector,
                 sparse_question_vector,
                 ACTIVE_COLLECTION,
-                
+                limit=5
             )
 
             if not results:
@@ -103,16 +131,26 @@ def main():
 
                 continue
 
-            context = ""
-
+            # Retrieved chunks display karna
             for result in results:
 
-                context += result + "\n\n"
+                print(
+                    f"-> Page {result['page']}: "
+                    f"{result['text'][:150].replace(chr(10), ' ')}"
+                )
 
+            # Retrieved chunks ko organized context mein convert karna
+            context = build_context(results)
+
+            # LLM se answer generate karwana
             response = ollama.chat(
+
                 model=ANSWER_MODEL,
 
+                options={"temperature": 0},
+
                 messages=[
+
                     {
                         "role": "system",
 
@@ -120,12 +158,16 @@ def main():
                         You are a PDF question answering assistant.
 
                         Rules:
+
                         1. Answer only using the provided PDF context.
                         2. Do not use your own general knowledge.
                         3. If the context does not contain the answer,
                            clearly say:
                            "Sorry, this information is not available in the PDF."
                         4. Never invent information.
+                        5. If only part of the question is answered
+                           in the context, answer that part and say
+                           which part is not available.
                         """
                     },
 
@@ -134,12 +176,15 @@ def main():
 
                         "content": f"""
                         PDF Context:
+
                         {context}
 
                         Question:
+
                         {question}
                         """
                     }
+
                 ]
             )
 
@@ -149,6 +194,7 @@ def main():
 
     finally:
 
+        # Qdrant connection close karna
         client.close()
 
 

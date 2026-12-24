@@ -1,4 +1,3 @@
-
 def split_into_chunks(pages, chunk_size=1200, overlap=200):
 
     chunks = []
@@ -7,19 +6,18 @@ def split_into_chunks(pages, chunk_size=1200, overlap=200):
 
         text = page["text"]
 
-        start = 0
 
-        while start < len(text):
 
-            end = start + chunk_size
-
-            chunk = text[start:end]
+        for start in range(0, len(text), chunk_size - overlap):
 
             chunks.append({
                 "page": page["page"],
-                "text": chunk
+                "text": text[start:start + chunk_size]
             })
 
-            start = end - overlap
+
+
+            if start + chunk_size >= len(text):
+                break
 
     return chunks

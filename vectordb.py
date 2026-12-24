@@ -1,4 +1,3 @@
-
 from qdrant_client import QdrantClient, models
 
 
@@ -42,7 +41,10 @@ def save_chunks(
             },
 
             sparse_vectors_config={
-                "sparse": models.SparseVectorParams()
+
+                "sparse": models.SparseVectorParams(
+                    modifier=models.Modifier.IDF
+                )
             }
         )
 
@@ -141,11 +143,13 @@ def search_chunks(
 
     for point in results.points:
 
-        page = point.payload["page"]
-        text = point.payload["text"]
+   
+     page = point.payload["page"]
+     text = point.payload["text"]
 
-        matching_chunks.append(
-            f"Page {page}: {text}"
-        )
+     matching_chunks.append({
+        "page": page,
+        "text": text
+    })
 
     return matching_chunks
