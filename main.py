@@ -27,7 +27,7 @@ ACTIVE_COLLECTION = "ai_learning_hybrid_v2"
 ACTIVE_PDF = "data/ai_learning.pdf"
 
 
-# Retrieved chunks ko LLM ke liye context mein convert karta hai
+
 def build_context(chunks):
 
     context = ""
@@ -52,7 +52,7 @@ def main():
 
     try:
 
-        # Check karna ke Qdrant collection mein chunks mojood hain ya nahi
+        
         if collection_has_chunks(client, ACTIVE_COLLECTION):
 
             print(
@@ -89,7 +89,7 @@ def main():
                 ACTIVE_COLLECTION
             )
 
-        # User se continuously questions lena
+
         while True:
 
             question = input(
@@ -109,12 +109,12 @@ def main():
                 question
             )
 
-            # User question ki sparse embedding
+            
             sparse_question_vector = create_sparse_query_embedding(
                 question
             )
 
-            # Qdrant se relevant chunks retrieve karna
+            
             results = search_chunks(
                 client,
                 dense_question_vector,
@@ -131,7 +131,7 @@ def main():
 
                 continue
 
-            # Retrieved chunks display karna
+            
             for result in results:
 
                 print(
@@ -139,10 +139,10 @@ def main():
                     f"{result['text'][:150].replace(chr(10), ' ')}"
                 )
 
-            # Retrieved chunks ko organized context mein convert karna
+    
             context = build_context(results)
 
-            # LLM se answer generate karwana
+            
             response = ollama.chat(
 
                 model=ANSWER_MODEL,
@@ -194,7 +194,7 @@ def main():
 
     finally:
 
-        # Qdrant connection close karna
+        
         client.close()
 
 
