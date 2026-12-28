@@ -1,20 +1,24 @@
-
 import pymupdf
 
-def load_pdf_text(active_pdf):
 
-    pdf = pymupdf.open(active_pdf)
+def load_pdf_text(pdf_path):
+    pdf = pymupdf.open(pdf_path)
 
     pages = []
 
-    for page_number, page in enumerate(pdf, start=1):
+    for page_index in range(len(pdf)):
+        page_number = page_index + 1
 
-        text = page.get_text()
+        page = pdf[page_index]
 
-        pages.append({
+        page_text = page.get_text()
+
+        page_information = {
             "page": page_number,
-            "text": text
-        })
+            "text": page_text,
+        }
+
+        pages.append(page_information)
 
     pdf.close()
 

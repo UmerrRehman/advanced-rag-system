@@ -1,65 +1,60 @@
 # Basic PDF RAG
 
-This prototype indexes `data/ai_learning.pdf`, retrieves relevant passages, and uses a local Ollama model to answer questions from the PDF. The current evaluation measures retrieval quality; it does not score generated answers.
+This project is a PDF-based RAG system. It searches information from a PDF and uses a local AI model to answer user questions.
 
-## How it works
+## How It Works
 
-1. `pdf_loader.py` extracts text from the PDF with PyMuPDF and keeps each page number.
-2. `chunking.py` splits each page into 1,200-character chunks with a 200-character overlap.
-3. `embeddings.py` creates dense vectors with Ollama's `nomic-embed-text` model and sparse vectors with FastEmbed's `Qdrant/bm25` model.
-4. `vectordb.py` stores both vector types in the Qdrant collection `ai_learning_hybrid_v2`, along with each chunk's page number and text. Search combines dense and sparse results with Reciprocal Rank Fusion (RRF) and returns the top 5 chunks.
-5. `main.py` sends the retrieved chunks as context to the Ollama answer model, `hf.co/bartowski/Qwen2.5-3B-Instruct-GGUF:Q4_K_M`. Its prompt instructs the model to answer from the PDF context only.
+1. **PDF Loader:** Extracts text and page numbers from the PDF.
+2. **Chunking:** Splits text into 1,200-character chunks with 200-character overlap.
+3. **Embeddings:** Creates dense and sparse embeddings for searching.
+4. **Qdrant:** Stores PDF chunks and performs hybrid search.
+5. **Query Rewriting:** Creates alternative versions of the user's question.
+6. **Multi-Query Retrieval:** Searches using multiple queries and combines results with RRF.
+7. **Reranking:** Uses a CrossEncoder to select the best 5 chunks.
+8. **Main:** Sends relevant chunks to Ollama and generates an answer with source citations.
 
-If the collection already contains chunks, `main.py` reuses them. If you change the PDF or chunking settings, use a new collection name or remove the old collection from Qdrant; otherwise, the existing chunks will be reused.
+## Technologies Used
 
-## Requirements
+- Python
+- Ollama — Local AI model
+- Qwen2.5-3B — Answer generation
+- nomic-embed-text — Dense embeddings
+- FastEmbed BM25 — Sparse search
+- CrossEncoder — Reranking
+- Qdrant — Vector database
+- PyMuPDF — PDF text extraction
+- Docker — Runs Qdrant
 
-- Python 3.10+
-- A local Qdrant service at `http://localhost:6333`
-- Ollama installed and running
-- The `nomic-embed-text` embedding model and the answer model available in Ollama
+## Project Files
 
-Pull the Ollama models before running the app:
+- `main.py` — Main RAG application
+- `pdf_loader.py` — Reads PDF
+- `chunking.py` — Splits text
+- `embeddings.py` — Creates embeddings
+- `vectordb.py` — Stores and searches data
+- `query_rewriter.py` — Rewrites questions
+- `retrieval.py` — Multi-query search and RRF
+- `reranker.py` — Reranks results
+- `evaluate.py` — Tests retrieval performance
+- `bm25.py` — BM25 example
 
-```bash
-ollama pull nomic-embed-text
-ollama pull hf.co/bartowski/Qwen2.5-3B-Instruct-GGUF:Q4_K_M
-```
+## Evaluation
 
-## Install and run the chat app
+The project compares three retrieval methods using 15 questions.
 
-Run these commands from the `basic-rag` directory:
+| Method | Hit@5 | MRR |
+|---|---:|---:|
+| Single-query | 1.00 | 0.86 |
+| Multi-query | 1.00 | 0.90 |
+| Multi-query + Reranking | 1.00 | 0.97 |
 
-```bash
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-python main.py
-```
+**Hit@5:** Checks whether the expected PDF page appears in the top 5 results.
 
-On the first run, the app processes the PDF and creates the collection. Then enter questions at the prompt. Type `exit` to close the program.
+**MRR:** Measures how high the relevant page appears in the results.
 
-## Run the retrieval evaluation
+Reranking gave the best results in this evaluation.
 
-`evaluate.py` contains 15 fixed questions and their expected PDF page numbers. For each question, it checks the top 5 retrieved chunks. `Hit@5` is the fraction of questions where the expected page appears in the top 5. `MRR` rewards higher ranks for the expected page (rank 1 = 1.0, rank 2 = 0.5, and so on). These are retrieval metrics, not answer-correctness metrics.
+## Project Summary
 
-Start Qdrant and Ollama, and make sure the `ai_learning_hybrid_v2` collection exists. If it has not been indexed yet, run `python main.py` once to create it. Then run:
+Built a PDF-based RAG system using Python, Ollama, and Qdrant. Started with basic RAG and improved it with hybrid search, query rewriting, multi-query retrieval, RRF, reranking, and source citations. Added Hit@5 and MRR to evaluate retrieval performance. The system retrieves relevant PDF content and uses it to generate answers with a local AI model.
 
-```bash
-python evaluate.py
-```
-
-The output reports `Hit@5` and `MRR`, each between 0 and 1. A `MISS` line identifies a question whose expected page was not found in the top 5.
-
-## Project files
-
-- `main.py` — indexing orchestration and interactive PDF question answering
-- `evaluate.py` — retrieval evaluation using the fixed golden questions
-- `pdf_loader.py` — PDF text extraction
-- `chunking.py` — page-based overlapping chunks
-- `embeddings.py` — dense Ollama and sparse FastEmbed embeddings
-- `vectordb.py` — Qdrant collection management, storage, and hybrid search
-- `bm25.py` — a small sparse BM25 embedding example
-- `data/ai_learning.pdf` — the active source PDF
-
-Update the Qdrant URL, active collection, PDF path, answer model, or evaluation questions in `vectordb.py`, `main.py`, and `evaluate.py` as needed.

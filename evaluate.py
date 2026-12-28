@@ -1,9 +1,12 @@
 
 import embeddings
-from main import ACTIVE_COLLECTION
+from main import ACTIVE_COLLECTION, ANSWER_MODEL
+from reranker import rerank_chunks
+from retrieval import retrieve_with_multi_query
 from vectordb import connect_to_qdrant, search_chunks
 
-golden = [
+
+GOLDEN_QUESTIONS = [
     ("What is artificial intelligence?", 3),
     ("What are bits and bytes?", 13),
     ("What should be checked in data before training?", 18),
@@ -21,25 +24,59 @@ golden = [
     ("Why do we need a baseline?", 93),
 ]
 
-client = connect_to_qdrant()
-hits, mrr = 0, 0
 
-for question, correct_page in golden:
-    results = search_chunks(
-        client,
-        embeddings.create_query_embedding(question),
-        embeddings.create_sparse_query_embedding(question),
-        ACTIVE_COLLECTION,
-        limit=5,
-    )
-    pages = [int(result["page"]) for result in results]
+def evaluate(client, method):
 
-    if correct_page in pages:
-        hits += 1
-        mrr += 1 / (pages.index(correct_page) + 1)
-    else:
-        print("MISS:", question, "| mile pages:", pages)
+    hits = 0
+    mrr = 0
 
-print("Hit@5:", round(hits / len(golden), 2))
-print("MRR:", round(mrr / len(golden), 2))
-client.close()
+    for question, expected_page in GOLDEN_QUESTIONS:
+
+        if method == "single":
+            results = search_chunks(
+                client,
+                embeddings.create_query_embedding(question),
+                embeddings.create_sparse_query_embedding(question),
+                ACTIVE_COLLECTION,
+                limit=5
+            )
+
+        else:
+            _, candidates = retrieve_with_multi_query(
+                client, question, ANSWER_MODEL,
+                ACTIVE_COLLECTION, candidate_limit=20
+            )
+
+            if method == "rerank":
+                results = rerank_chunks(question, candidates, limit=5)
+            else:
+                results = candidates[:5]
+
+        pages = [int(item["page"]) for item in results]
+
+        if expected_page in pages:
+            hits += 1
+            mrr += 1 / (pages.index(expected_page) + 1)
+
+    total = len(GOLDEN_QUESTIONS)
+
+    return hits / total, mrr / total
+
+
+def main():
+
+    client = connect_to_qdrant()
+
+    try:
+        for method in ["single", "multi", "rerank"]:
+
+            hit, mrr = evaluate(client, method)
+
+            print(method, "Hit@5:", round(hit, 2), "MRR:", round(mrr, 2))
+
+    finally:
+        client.close()
+
+
+if __name__ == "__main__":
+    main()

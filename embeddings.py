@@ -1,11 +1,7 @@
 import ollama
 from fastembed import SparseTextEmbedding
 
-
 EMBEDDING_MODEL = "nomic-embed-text"
-
-
-
 
 
 def create_embeddings(texts):
@@ -17,15 +13,12 @@ def create_embeddings(texts):
 
     return response["embeddings"]
 
-
-
 def create_query_embedding(question):
 
     response = ollama.embed(
         model=EMBEDDING_MODEL,
         input="search_query: " + question
     )
-
     return response["embeddings"][0]
 
 

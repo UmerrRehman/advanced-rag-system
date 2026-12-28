@@ -1,22 +1,22 @@
 
+import re
 import ollama
 
+from pdf_loader import load_pdf_text
 from chunking import split_into_chunks
 
 from embeddings import (
     create_embeddings,
-    create_query_embedding,
-    create_sparse_embeddings,
-    create_sparse_query_embedding
+    create_sparse_embeddings
 )
 
-from pdf_loader import load_pdf_text
+from retrieval import retrieve_with_multi_query
+from reranker import rerank_chunks
 
 from vectordb import (
-    collection_has_chunks,
     connect_to_qdrant,
-    save_chunks,
-    search_chunks
+    collection_has_chunks,
+    save_chunks
 )
 
 
@@ -27,23 +27,56 @@ ACTIVE_COLLECTION = "ai_learning_hybrid_v2"
 ACTIVE_PDF = "data/ai_learning.pdf"
 
 
-
 def build_context(chunks):
 
     context = ""
+    sources = {}
 
-    for chunk in chunks:
+    for index, chunk in enumerate(chunks, start=1):
 
-        context += f"""
-Source Page: {chunk['page']}
+        source_id = "S" + str(index)
 
-Content:
-{chunk['text']}
+        page = chunk["page"]
+        text = chunk["text"]
 
--------------------------
-"""
+        sources[source_id] = {
+            "page": page,
+            "text": text
+        }
 
-    return context
+        context += f"[{source_id}] Page {page}\n{text}\n\n"
+
+    return context, sources
+
+
+def report_citations(answer, sources):
+
+    print("\nCitation Report:")
+
+    citation_ids = re.findall(r"\[S\d+\]", answer)
+
+    if not citation_ids:
+        print("No citations found!")
+        return
+
+    for citation in citation_ids:
+
+        source_id = citation.replace("[", "").replace("]", "")
+
+        if source_id in sources:
+            print(source_id, "is a valid citation.")
+        else:
+            print(source_id, "is an invalid citation.")
+
+    print("\nSource Pages:")
+
+    for citation in set(citation_ids):
+
+        source_id = citation.replace("[", "").replace("]", "")
+
+        if source_id in sources:
+            page = sources[source_id]["page"]
+            print(source_id, "-> Page", page)
 
 
 def main():
@@ -52,12 +85,9 @@ def main():
 
     try:
 
-        
         if collection_has_chunks(client, ACTIVE_COLLECTION):
 
-            print(
-                f"Saved chunks from {ACTIVE_COLLECTION} are being used."
-            )
+            print("Saved PDF chunks are being used.")
 
         else:
 
@@ -67,9 +97,10 @@ def main():
 
             chunks = split_into_chunks(pages)
 
-            chunk_texts = [
-                chunk["text"] for chunk in chunks
-            ]
+            chunk_texts = []
+
+            for chunk in chunks:
+                chunk_texts.append(chunk["text"])
 
             print("Total chunks:", len(chunks))
 
@@ -89,14 +120,11 @@ def main():
                 ACTIVE_COLLECTION
             )
 
-
         while True:
 
-            question = input(
-                "\nEnter your question (or type exit): "
-            )
+            question = input("\nEnter your question (or exit): ")
 
-            if question.lower() == "exit":
+            if question.strip().lower() == "exit":
 
                 print("Program closed!")
                 break
@@ -104,71 +132,77 @@ def main():
             if not question.strip():
                 continue
 
-            # User question ki dense embedding
-            dense_question_vector = create_query_embedding(
-                question
-            )
-
-            
-            sparse_question_vector = create_sparse_query_embedding(
-                question
-            )
-
-            
-            results = search_chunks(
+            queries, candidates = retrieve_with_multi_query(
                 client,
-                dense_question_vector,
-                sparse_question_vector,
+                question,
+                ANSWER_MODEL,
                 ACTIVE_COLLECTION,
+                candidate_limit=20
+            )
+
+            print("\nSearch Queries:")
+
+            for query in queries:
+                print("-", query)
+
+            results = rerank_chunks(
+                question,
+                candidates,
                 limit=5
             )
 
+            print("\nReranked chunks:", len(results))
+
             if not results:
 
-                print(
-                    "\nSorry! This information is not available in the PDF."
-                )
-
+                print("Sorry! Information not found in PDF.")
                 continue
 
-            
+            print("\nRetrieved Results:")
+
             for result in results:
 
                 print(
-                    f"-> Page {result['page']}: "
-                    f"{result['text'][:150].replace(chr(10), ' ')}"
+                    "Page:",
+                    result["page"],
+                    "->",
+                    result["text"][:150].replace("\n", " ")
                 )
 
-    
-            context = build_context(results)
+            context, sources = build_context(results)
 
-            
             response = ollama.chat(
 
                 model=ANSWER_MODEL,
 
-                options={"temperature": 0},
+                options={
+                    "temperature": 0
+                },
 
                 messages=[
 
                     {
                         "role": "system",
 
-                        "content": """
-                        You are a PDF question answering assistant.
+                      "content": """
+You are a PDF question answering assistant.
 
-                        Rules:
+Rules:
 
-                        1. Answer only using the provided PDF context.
-                        2. Do not use your own general knowledge.
-                        3. If the context does not contain the answer,
-                           clearly say:
-                           "Sorry, this information is not available in the PDF."
-                        4. Never invent information.
-                        5. If only part of the question is answered
-                           in the context, answer that part and say
-                           which part is not available.
-                        """
+1. Answer only using the PDF context.
+2. Do not use your own knowledge.
+3. Every answer must include source citations.
+4. Citation format must be exactly [S1] or [S2].
+5. Never write Source ID: S1.
+6. Add citation at the end of every factual sentence.
+7. Use only source IDs provided in the context.
+8. If information is not available, say:
+   Sorry, this information is not available in the PDF.
+
+Example answer:
+Structured data follows a fixed format. [S1]
+Unstructured data has no fixed format. [S2]
+"""
                     },
 
                     {
@@ -188,13 +222,15 @@ def main():
                 ]
             )
 
-            print("\nAnswer:")
+            answer = response["message"]["content"]
 
-            print(response["message"]["content"])
+            print("\nAnswer:")
+            print(answer)
+
+            report_citations(answer, sources)
 
     finally:
 
-        
         client.close()
 
 
