@@ -2,3 +2,7 @@ PyMuPDF
 ollama
 qdrant-client
 fastembed
+deepeval==4.3.7
+huggingface-hub==1.16.1
+groq==1.7.0
+python-dotenv==1.2.5
