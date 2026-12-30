@@ -30,7 +30,7 @@ load_dotenv()
 class GroqJudge(DeepEvalBaseLLM):
 
     def __init__(self):
-        self.model_name = "openai/gpt-oss-120b"
+        self.model_name = "gpt-oss-20b"
         self.client = Groq(
             api_key=os.getenv("GROQ_API_KEY"),
             max_retries=5
